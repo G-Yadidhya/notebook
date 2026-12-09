@@ -1,58 +1,46 @@
-# Content Opportunity Scoring for Editorial Review
-## My capstone research report
+# Capstone Report — Refresh / Content Opportunity Scoring
 
-**Project lane:** Refresh / Content Opportunity Scoring  
-**Research dataset:** `FlyRank/internship-warehouse`  
-**Repository:** https://github.com/G-Yadidhya/notebook
+- **Author:** G.Yadidhya
+- **Lane:** Refresh / Content Opportunity Scoring
+- **Repo:** https://github.com/G-Yadidhya/notebook
+- **Decision date:** End of March 2026
 
-## Abstract
+## 0. Abstract
 
-In this project, I investigate whether monthly search-performance signals can help an editor prioritize content items for review. I use the gated FlyRank internship warehouse and aggregate daily Google Search Console performance into a monthly content-by-client panel with DuckDB. I compare a month-over-month impression-momentum baseline with a Random Forest classifier trained on earlier months. I evaluate both approaches on a forward-in-time holdout using March 2026 features and April 2026 outcomes, with Precision@100, average precision, ROC AUC, and lift over the test-set decline rate. My goal is to support editorial decision-making with a ranked review queue, not to claim that refreshing a page will cause its traffic to increase.
+In this project, I investigate whether search-performance signals available at the end of March 2026 can help an editor rank content items for review when April impressions decline. I use the gated FlyRank internship warehouse and aggregate daily search performance into a monthly content-by-client panel using DuckDB. I compare a momentum-rule baseline with a Random Forest model using a time-aware split. On my held-out March-to-April 2026 cohort, my model Precision@100 is 0.610, compared with 0.700 for my baseline and a base rate of 0.547. I use the resulting ranking to support human review; it is not evidence that refreshing a page causes traffic to rise.
 
-> **Results status:** I have not inserted numerical results in this report because they must come from a successful run against the gated warehouse. The notebook generates the measured results and updates the research paper after execution.
+## 1. Problem framing
 
-## 1. Problem statement and decision framing
+The unit is one client × content item × feature month. At the end of March, an editor uses the ranking to decide what to review first. False positives consume editorial time; false negatives can leave review opportunities undiscovered. The output is not an automatic refresh instruction.
 
-Editors have limited time, so I frame this as a prioritization problem: which content items should be investigated first when their search visibility may weaken? My unit of analysis is one client × content item × feature month. The decision point is the end of March 2026. I use the score to prioritize human review, not to trigger automatic content changes.
+## 2. Data safety
 
-A false positive may waste editorial review time. A false negative may cause an editor to miss an item worth investigating. Before acting on a recommendation, an editor should inspect freshness, search intent, page health, seasonality, tracking coverage, and competing URLs.
+Release: FlyRank/internship-warehouse build v20260703. Table: `fact_content_daily_performance`, February 2025–April 2026 partitions. Only `gsc_data_available IS TRUE` rows and months with at least 15 observed days are retained. Client/content IDs are join/group keys only. `trend_direction`, `trend_pct`, URLs, domains, raw queries, and the fixed 90-day query table are excluded from features because of leakage or public-safety concerns.
 
-## 2. Data and data contract
+## 3. Baseline
 
-I use the gated `FlyRank/internship-warehouse` release, specifically `fact_content_daily_performance`. I aggregate daily records into monthly observations with DuckDB before bringing the reduced panel into pandas.
+Rank by the most negative current-versus-prior month impression change. On the same held-out cohort, Precision@100=0.700, average precision=0.546, ROC AUC=0.497.
 
-I retain records where `gsc_data_available IS TRUE` and require at least 15 observed days in each required month. I require prior, feature, and outcome month observations; I do not treat a missing month as zero impressions. The analysis uses monthly partitions from February 2025 through April 2026 to construct prior-month features, feature-month signals, and the next-month outcome.
+## 4. Model / analysis
 
-The target is 1 when next-month impressions are less than 80% of current-month impressions. I require at least 100 impressions in both the prior and current month. This is a measurable decline proxy, not a direct measure of content quality or proof that a page needs refreshing.
+Random forest: 250 trees, max depth 10, min leaf 25, balanced subsampling, seed 42. Features: log_current_impressions, log_current_clicks, current_ctr_pct, current_avg_position, current_observed_days, mom_impression_change_pct, prev_ctr_pct, position_change. Target: next-month impressions <80% of current-month impressions, conditional on at least 100 current and prior impressions and >=15 observed GSC days in all required months.
 
-I use client and content identifiers only for grouping and joining. I exclude them from model features and the public paper. I also exclude URLs, domains, private query strings, `trend_direction`, `trend_pct`, and the fixed 90-day query table. The trend fields may encode information too close to the outcome, while the 90-day query window may overlap the label period.
+## 5. Evaluation
 
-## 3. Features and methods
+Temporal split: training feature months 2025-03–2026-02; test feature month 2026-03 and label month 2026-04. Train rows=241,873; test rows=63,561. Test base rate=0.547. Model Precision@100=0.610, average precision=0.572, ROC AUC=0.542. Lift over base rate at K=100: 1.116×.
 
-My feature set contains log current-month impressions, log current-month clicks, current-month CTR, current-month average position, observed days, month-over-month impression change, previous-month CTR, and change in average position.
+## 6. Interpretation
 
-I compare two approaches. My baseline ranks items by the most negative month-over-month impression change. My machine-learning model is a Random Forest with 250 trees, maximum depth 10, minimum leaf size 25, balanced subsampling, and random seed 42. I calculate missing-value medians on training data only and apply those same medians to the test set.
+See `docs/assets/feature_importance.png`. Importance is model reliance, not causal effect. Review errors and counterexamples in the notebook before making stronger claims.
 
-## 4. Validation and evaluation
+## 7. Recommendation
 
-I use a temporal split rather than a random split. Earlier feature months form the training set. March 2026 is the held-out feature month, and April 2026 supplies the outcome labels. Both approaches are evaluated on the same March cohort.
+Use the ranked queue to prioritize human review. Verify tracking coverage, seasonality, search intent, page health, and competing URLs before deciding whether to refresh, review metadata, consolidate, or monitor. Never automate destructive actions from this score alone.
 
-I report Precision@100 (or the available test-set size if it is smaller), average precision, ROC AUC, the test-set decline base rate, and lift over that base rate. I interpret Precision@K in relation to the base rate rather than in isolation. A model is useful for this workflow only if it improves the quality of the editor's shortlist.
+## 8. Reproducibility
 
-**Measured results:** generated automatically by the executed notebook and recorded in `work/outputs/capstone_metrics.json`. I will insert and discuss those values only after the warehouse run succeeds.
+Run `work/notebooks/capstone.ipynb` in Colab with `HF_TOKEN` configured as a secret. DuckDB scans monthly partitions and aggregates in SQL; pandas receives the reduced panel. Seed=42. Metrics: `work/outputs/capstone_metrics.json`.
 
-## 5. Error analysis and recommendations
-
-I inspect the highest-ranked items and compare the model's scores with the momentum baseline. A high score is not an explanation. Search impressions can change because of seasonality, demand, search-result layout, measurement coverage, technical changes, or competition.
-
-My recommendation is to use the ranking as a review queue. For each shortlisted item, an editor should verify data coverage, inspect search intent and page health, check for competing or replacement URLs, and then decide whether to refresh, review metadata, consolidate, or monitor. I do not automate destructive actions from this score.
-
-## 6. Limitations
-
-The target is a proxy for an impression decline, not an editorial-quality label. The warehouse panel may be unbalanced across clients, and coverage filters do not remove every source of bias. The evaluation uses one forward-looking month pair, so performance may vary across other months, seasons, and client contexts. Feature importance describes how the fitted model used the available signals; it is not a causal explanation. This project does not show that refreshing content causes traffic to increase.
-
-## 7. Reproducibility and data acknowledgement
-
-I run `work/notebooks/capstone.ipynb` in Google Colab with my Hugging Face Read token stored as the `HF_TOKEN` secret. DuckDB performs the partitioned aggregation; pandas receives the reduced monthly panel. The notebook writes the metrics receipt to `work/outputs/capstone_metrics.json`, figures to `docs/assets/`, and the final static paper to `docs/index.html`.
+## 9. Acknowledgments & data credit
 
 Built on the [FlyRank ML Internship dataset](https://flyrank.ai).
