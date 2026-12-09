@@ -1,1 +1,51 @@
-
+{
+  "data_release": "FlyRank/internship-warehouse build v20260703",
+  "unit_of_analysis": "client_hash_id \u00d7 content_hash_id \u00d7 feature_month",
+  "feature_month_test": "2026-03",
+  "label_month_test": "2026-04",
+  "label_definition": "next-month impressions < 0.8 \u00d7 current-month impressions; at least 100 current and prior impressions; >=15 observed GSC days in each month",
+  "train_rows": 241873,
+  "test_rows": 63561,
+  "train_feature_months": [
+    "2025-03",
+    "2025-04",
+    "2025-05",
+    "2025-06",
+    "2025-07",
+    "2025-08",
+    "2025-09",
+    "2025-10",
+    "2025-11",
+    "2025-12",
+    "2026-01",
+    "2026-02"
+  ],
+  "test_base_rate": 0.5466717012004216,
+  "precision_at_k": 100,
+  "baseline_precision_at_100": 0.7,
+  "model_precision_at_100": 0.61,
+  "baseline_average_precision": 0.5457368964018571,
+  "model_average_precision": 0.5719376307563169,
+  "baseline_roc_auc": 0.49731423007967906,
+  "model_roc_auc": 0.5418609369477284,
+  "model_lift_at_100_over_base_rate": 1.115843382162489,
+  "random_state": 42,
+  "features": [
+    "log_current_impressions",
+    "log_current_clicks",
+    "current_ctr_pct",
+    "current_avg_position",
+    "current_observed_days",
+    "mom_impression_change_pct",
+    "prev_ctr_pct",
+    "position_change"
+  ],
+  "excluded": [
+    "client_hash_id as feature",
+    "content_hash_id as feature",
+    "trend_direction",
+    "trend_pct",
+    "fixed 90-day query table",
+    "URLs/domains/private queries"
+  ]
+}
